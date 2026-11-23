@@ -58,6 +58,10 @@ public abstract class FindChangedTestsTask @Inject constructor(
             }
         )
 
+    /**
+     * Instrumentation source set, or its Kotlin/Java source root. Each Kotlin test class
+     * must be top-level and match its package-relative file path.
+     */
     @InputDirectory
     public val androidTestDir: DirectoryProperty = objects.directoryProperty()
         .convention(layout.projectDirectory.dir("src/androidTest"))

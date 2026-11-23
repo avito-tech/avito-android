@@ -14,11 +14,11 @@ class GitDiffLineTest {
     @TestFactory
     fun `parseGitLine - parses correctly`(): List<DynamicTest> {
         return listOf(
-            Case("A test.kt", GitDiffLine("test.kt", ChangeType.ADDED)),
-            Case("D test.kt", GitDiffLine("test.kt", ChangeType.DELETED)),
-            Case("M test.kt", GitDiffLine("test.kt", ChangeType.MODIFIED)),
-            Case("R095 old.kt new.kt", GitDiffLine("new.kt", ChangeType.RENAMED)),
-            Case("C095 old.kt new.kt", GitDiffLine("new.kt", ChangeType.COPIED))
+            Case("A\ttest.kt", GitDiffLine("test.kt", ChangeType.ADDED)),
+            Case("D\ttest.kt", GitDiffLine("test.kt", ChangeType.DELETED)),
+            Case("M\ttest.kt", GitDiffLine("test.kt", ChangeType.MODIFIED)),
+            Case("R095\told.kt\tnew.kt", GitDiffLine("new.kt", ChangeType.RENAMED)),
+            Case("C095\told.kt\tnew.kt", GitDiffLine("new.kt", ChangeType.COPIED))
         )
             .map { case ->
                 dynamicTest("${case.line} parses to ${case.expected.changeType}") {

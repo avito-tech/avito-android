@@ -194,10 +194,8 @@ org.jdom:jdom2:2.0.6
 org.jetbrains.kotlin:fus-statistics-gradle-plugin:2.4.20
 org.jetbrains.kotlin:kotlin-build-statistics:2.4.20
 org.jetbrains.kotlin:kotlin-build-tools-api:2.4.20
-org.jetbrains.kotlin:kotlin-compiler-embeddable:2.4.20
 org.jetbrains.kotlin:kotlin-compiler-runner:2.4.20
 org.jetbrains.kotlin:kotlin-daemon-client:2.4.20
-org.jetbrains.kotlin:kotlin-daemon-embeddable:2.4.20
 org.jetbrains.kotlin:kotlin-gradle-plugin-annotations:2.4.20
 org.jetbrains.kotlin:kotlin-gradle-plugin-api:2.4.20
 org.jetbrains.kotlin:kotlin-gradle-plugin-idea-proto:2.4.20
@@ -207,7 +205,6 @@ org.jetbrains.kotlin:kotlin-gradle-plugins-bom:2.4.20
 org.jetbrains.kotlin:kotlin-klib-commonizer-api:2.4.20
 org.jetbrains.kotlin:kotlin-native-utils:2.4.20
 org.jetbrains.kotlin:kotlin-reflect:2.4.20
-org.jetbrains.kotlin:kotlin-script-runtime:2.4.20
 org.jetbrains.kotlin:kotlin-stdlib-common:2.4.20
 org.jetbrains.kotlin:kotlin-stdlib-jdk7:2.2.0
 org.jetbrains.kotlin:kotlin-stdlib-jdk8:2.2.0

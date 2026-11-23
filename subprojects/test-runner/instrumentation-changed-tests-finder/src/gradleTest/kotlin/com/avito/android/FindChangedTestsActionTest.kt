@@ -20,9 +20,7 @@ internal class FindChangedTestsActionTest {
 
     private lateinit var projectDir: File
     private lateinit var androidTestDir: File
-    private lateinit var testGroupFile: File
     private lateinit var anotherTestFile: File
-    private lateinit var multipleClassesTestFile: File
     private lateinit var git: Git
     private lateinit var targetCommit: String
 
@@ -52,63 +50,9 @@ internal class FindChangedTestsActionTest {
 
         this.androidTestDir = projectDir.dir("app/src/androidTest/kotlin")
 
-        testGroupFile = androidTestDir.file(
-            "TestGroup.kt",
-            """
-            package com.avito.android.test
-            
-            import org.junit.Test
-            
-            class TestGroup {
-            
-                @Test
-                fun testOne() {
-                }
-                
-                @Test
-                fun testTwo() {
-                }
-            }
-        """.trimIndent()
-        )
-
         anotherTestFile = androidTestDir.file(
-            "AnotherTest.kt",
-            """
-            package com.avito.android.test
-            
-            import org.junit.Test
-            
-            class AnotherTest {
-            
-                @Test
-                fun test() {
-                }
-            }
-        """.trimIndent()
-        )
-
-        multipleClassesTestFile = androidTestDir.file(
-            "YetAnotherTest.kt",
-            """
-            package com.avito.android.test
-            
-            import org.junit.Test
-            
-            class TestClassInFileOne {
-            
-                @Test
-                fun test() {
-                }
-            }
-            
-            class TestClassInFileTwo {
-            
-                @Test
-                fun test() {
-                }
-            }
-        """.trimIndent()
+            "com/avito/android/test/AnotherTest.kt",
+            "package com.avito.android.test\nclass AnotherTest"
         )
 
         git.init().getOrThrow()
@@ -144,7 +88,7 @@ internal class FindChangedTestsActionTest {
     fun `finds added file's class`() {
         git.checkout(branchName = "addition", create = true).getOrThrow()
         androidTestDir.file(
-            "NewTest.kt",
+            "com/avito/android/test/NewTest.kt",
             """
             package com.avito.android.test
             
@@ -172,22 +116,25 @@ internal class FindChangedTestsActionTest {
     }
 
     @Test
-    fun `finds all tests in modified file with multiple classes`() {
-        git.checkout(branchName = "multiple-classes", create = true).getOrThrow()
-        mutateKotlinFile(multipleClassesTestFile)
+    fun `uses destination of a pure rename and ignores resources and deleted tests`() {
+        val source = projectDir.dir("app/src/androidTest/java/com/avito/android/test")
+            .file("Сценарий оплаты.kt", "package com.avito.android.test\nclass `Оплата заказа`")
         git.addAll().getOrThrow()
-        git.commit("change in test").getOrThrow()
+        git.commit("initial misplaced test").getOrThrow()
+        val base = git.tryParseRev("HEAD").getOrThrow()
 
-        gradlew(projectDir, changedTestsFinderTaskName, "-PtargetCommit=$targetCommit")
+        check(source.renameTo(File(source.parentFile, "Оплата заказа.kt")))
+        check(anotherTestFile.delete())
+        projectDir.dir("app/src/androidTest/assets").file("Fixture.kt")
+        git.addAll().getOrThrow()
+        git.commit("move test and change test assets").getOrThrow()
+
+        gradlew(projectDir, changedTestsFinderTaskName, "-PtargetCommit=$base")
             .assertThat()
             .buildSuccessful()
 
-        val output = Paths.get(projectDir.path, "app", "build", "changed-test-classes.txt").toFile()
-
-        assertThat(output.exists()).isTrue()
-        assertThat(output.readText()).isEqualTo(
-            "com.avito.android.test.TestClassInFileOne\ncom.avito.android.test.TestClassInFileTwo"
-        )
+        val output = projectDir.resolve("app/build/changed-test-classes.txt")
+        assertThat(output.readLines()).containsExactly("com.avito.android.test.Оплата заказа")
     }
 
     @Test

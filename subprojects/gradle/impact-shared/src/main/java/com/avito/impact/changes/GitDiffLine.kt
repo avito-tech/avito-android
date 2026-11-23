@@ -18,8 +18,7 @@ internal fun GitDiffLine.asChangedFile(rootDir: File): ChangedFile {
  *  ```
  */
 internal fun String.parseGitDiffLine(): Result<GitDiffLine> {
-    val parts = this.split(Regex("[ \t]"))
-        .map { it.trim() }
+    val parts = split('\t')
     if (parts.size < 2) {
         return Result.Failure(IllegalArgumentException("Line has invalid syntax: $this "))
     }

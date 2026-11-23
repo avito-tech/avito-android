@@ -56,7 +56,7 @@ public class GitChangesDetector(
      */
     private fun gitDiffWith(): Result<Sequence<ChangedFile>> {
         return processRunner.run(
-            command = "git diff --relative --name-status $targetCommit",
+            command = "git -c core.quotePath=false diff --relative --name-status $targetCommit",
             timeout = Duration.ofSeconds(10)
         ).map { output: String ->
             output.lineSequence()
