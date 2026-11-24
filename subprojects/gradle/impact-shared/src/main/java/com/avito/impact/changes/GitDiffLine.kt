@@ -10,12 +10,7 @@ internal fun GitDiffLine.asChangedFile(rootDir: File): ChangedFile {
 }
 
 /**
- *  Parses line from git diff command.
- *  Examples:
- *  ```
- *  A README.md
- *  R95 old_name.kt new_name.kt
- *  ```
+ *  Parses one tab-separated line of `git diff --name-status` output.
  */
 internal fun String.parseGitDiffLine(): Result<GitDiffLine> {
     val parts = split('\t')

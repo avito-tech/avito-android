@@ -67,6 +67,23 @@ internal class ChangesDetectorTest {
     }
 
     @Test
+    fun `detect changes - keep non-ascii and spaces in paths`() {
+        with(rootDir) {
+            git("checkout -b unicode develop")
+            dir("project") {
+                file("Оплата заказа.kt", content = "new file")
+            }
+            commit("new file with a path git would quote")
+        }
+
+        val changedFiles = detectChanges(rootDir)
+
+        assertThat(changedFiles).contains(
+            ChangedFile(rootDir, File(rootDir, "project/Оплата заказа.kt"), ChangeType.ADDED)
+        )
+    }
+
+    @Test
     fun `detect all changes - ignore unstaged files`() {
         rootDir.dir("project") {
             file("Unstaged.kt", content = "unstaged file")

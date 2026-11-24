@@ -18,7 +18,9 @@ class GitDiffLineTest {
             Case("D\ttest.kt", GitDiffLine("test.kt", ChangeType.DELETED)),
             Case("M\ttest.kt", GitDiffLine("test.kt", ChangeType.MODIFIED)),
             Case("R095\told.kt\tnew.kt", GitDiffLine("new.kt", ChangeType.RENAMED)),
-            Case("C095\told.kt\tnew.kt", GitDiffLine("new.kt", ChangeType.COPIED))
+            Case("C095\told.kt\tnew.kt", GitDiffLine("new.kt", ChangeType.COPIED)),
+            Case("R095\told name.kt\tnew name.kt", GitDiffLine("new name.kt", ChangeType.RENAMED)),
+            Case("M\tproject/Оплата заказа.kt", GitDiffLine("project/Оплата заказа.kt", ChangeType.MODIFIED))
         )
             .map { case ->
                 dynamicTest("${case.line} parses to ${case.expected.changeType}") {
