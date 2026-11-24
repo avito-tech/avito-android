@@ -174,6 +174,7 @@ public class TestSchedulerFactoryProvider(private val loggerFactory: LoggerFacto
             testApk = params.testApk,
             outputDir = params.outputDir,
             reportSkippedTests = params.instrumentationConfiguration.reportSkippedTests,
+            changedTestsFilterInput = params.changedTestsFilterInput,
         )
     }
 

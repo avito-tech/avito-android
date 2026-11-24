@@ -51,6 +51,7 @@ internal class FindChangedTestsAction(
         )
     }
 
+    // Список избыточен: имена не-тестовых классов в нём остаются, как и у прежнего PSI-детектора.
     private fun File.testClassName(androidTestDir: File): String? {
         if (extension != "kt") return null
         val relativePath = relativeTo(androidTestDir).invariantSeparatorsPath
