@@ -13,7 +13,6 @@ import com.avito.runner.scheduler.runner.model.TestRunnerResults
 import com.avito.runner.scheduler.suite.TestSuite
 import com.avito.runner.scheduler.suite.TestSuiteProvider
 import com.avito.runner.scheduler.suite.config.InstrumentationFilterData
-import com.avito.runner.scheduler.suite.filter.ChangedTestsFilterInput
 import com.avito.runner.scheduler.suite.filter.FilterInfoWriter
 import com.avito.runner.scheduler.suite.filter.TestsFilter
 import com.avito.test.model.TestCase
@@ -33,7 +32,6 @@ internal class TestSchedulerImpl(
     private val testApk: File,
     private val outputDir: File,
     private val reportSkippedTests: Boolean,
-    private val changedTestsFilterInput: ChangedTestsFilterInput,
     loggerFactory: LoggerFactory,
 ) : TestScheduler {
 
@@ -57,12 +55,9 @@ internal class TestSchedulerImpl(
 
         writeParsedTests(outputDir, tests)
 
-        val parsedTests = tests.getOrThrow()
         val testSuite = testSuiteProvider.getTestSuite(
-            tests = parsedTests
+            tests = tests.getOrThrow()
         )
-
-        reportUnmatchedChangedTests(parsedTests, testSuite)
 
         if (reportSkippedTests) {
             val skippedTests = testSuite.skippedTests
@@ -107,18 +102,6 @@ internal class TestSchedulerImpl(
         )
 
         return finalizer.finalize(testRunnerResults, testRunnerThrowable)
-    }
-
-    // An unmatched name is either a helper class or a test whose path no longer resolves to it;
-    // paths cannot tell these apart, so this only logs and never fails the run.
-    private fun reportUnmatchedChangedTests(parsedTests: List<TestInApk>, testSuite: TestSuite) {
-        val unmatched = changedTestsFilterInput.unmatchedIn(parsedTests.map { it.testName.name })
-        if (unmatched.isEmpty()) return
-        if (testSuite.testsToRun.isEmpty()) {
-            logger.warn("Nothing to run: changed tests matched no test in apk. Unmatched: $unmatched")
-        } else {
-            logger.info("Changed tests matched no test in apk: $unmatched")
-        }
     }
 
     private fun writeParsedTests(outputDir: File, parsedTests: Result<List<TestInApk>>) {

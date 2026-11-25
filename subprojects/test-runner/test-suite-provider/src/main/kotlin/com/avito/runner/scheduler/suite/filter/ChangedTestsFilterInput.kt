@@ -16,13 +16,6 @@ public data class ChangedTestsFilterInput(
     public constructor(mode: ChangedTestsFilterMode, changedTests: List<String>) :
         this(TargetFilterMode.Uniform(mode), changedTests)
 
-    /**
-     * Names that no test in the apk matches, by the same prefix rule as the changed tests filter.
-     * Changed helper classes end up here too, so this is a diagnostic, not an error.
-     */
-    public fun unmatchedIn(testNames: Collection<String>): List<String> =
-        changedTests.filter { changed -> testNames.none { it.startsWith(changed) } }
-
     public companion object {
 
         public fun create(

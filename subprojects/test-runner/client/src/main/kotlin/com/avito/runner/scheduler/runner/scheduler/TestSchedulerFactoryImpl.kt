@@ -7,7 +7,6 @@ import com.avito.runner.finalizer.FinalizerFactory
 import com.avito.runner.scheduler.TestRunnerFactoryProvider
 import com.avito.runner.scheduler.suite.TestSuiteProvider
 import com.avito.runner.scheduler.suite.config.InstrumentationFilterData
-import com.avito.runner.scheduler.suite.filter.ChangedTestsFilterInput
 import com.avito.runner.scheduler.suite.filter.FilterInfoWriter
 import java.io.File
 
@@ -23,7 +22,6 @@ internal class TestSchedulerFactoryImpl(
     private val testApk: File,
     private val outputDir: File,
     private val reportSkippedTests: Boolean,
-    private val changedTestsFilterInput: ChangedTestsFilterInput,
 ) : TestSchedulerFactory {
 
     override fun create(): TestScheduler {
@@ -39,7 +37,6 @@ internal class TestSchedulerFactoryImpl(
             testApk = testApk,
             outputDir = outputDir,
             reportSkippedTests = reportSkippedTests,
-            changedTestsFilterInput = changedTestsFilterInput,
         )
     }
 }
