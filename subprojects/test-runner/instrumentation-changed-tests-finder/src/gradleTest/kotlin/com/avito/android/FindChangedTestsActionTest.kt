@@ -138,6 +138,29 @@ internal class FindChangedTestsActionTest {
     }
 
     @Test
+    fun `finds classes under a configured source root`() {
+        // The generated module uses Groovy DSL, so the override must go into build.gradle.
+        val groovy = """
+            tasks.named("changedTestsFinderTask") {
+                androidTestDir.set(file("src/androidTest/kotlin"))
+            }
+        """.trimIndent()
+        projectDir.resolve("app/build.gradle").appendText("\n$groovy\n")
+
+        mutateKotlinFile(anotherTestFile)
+        git.addAll().getOrThrow()
+        git.commit("some changes").getOrThrow()
+
+        gradlew(projectDir, changedTestsFinderTaskName, "-PtargetCommit=$targetCommit")
+            .assertThat()
+            .buildSuccessful()
+
+        val output = projectDir.resolve("app/build/changed-test-classes.txt")
+
+        assertThat(output.readText()).isEqualTo("com.avito.android.test.AnotherTest")
+    }
+
+    @Test
     fun `finds nothing if nothing changes`() {
         gradlew(projectDir, changedTestsFinderTaskName, "-PtargetCommit=$targetCommit")
             .assertThat()
