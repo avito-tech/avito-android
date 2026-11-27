@@ -4,7 +4,11 @@ import aws.sdk.kotlin.services.s3.model.PutObjectResponse
 import com.avito.android.Result
 import com.avito.s3.listener.OperationsListener
 import com.google.common.truth.Truth.assertThat
+import com.sun.net.httpserver.HttpExchange
+import com.sun.net.httpserver.HttpHandler
+import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.test.runTest
+import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.api.io.TempDir
@@ -15,8 +19,10 @@ import org.mockito.kotlin.mock
 import org.mockito.kotlin.verify
 import org.mockito.kotlin.whenever
 import java.io.File
+import java.net.InetSocketAddress
 import java.net.URI
 import java.net.URL
+import java.net.URLDecoder
 import java.time.Duration
 import aws.sdk.kotlin.services.s3.S3Client as AWS_S3Client
 
@@ -25,17 +31,16 @@ class S3ClientImplTest {
     @TempDir
     lateinit var tempDir: File
 
-    private lateinit var testFile: File
+    private val testFile: File by lazy {
+        tempDir.resolve("test.txt").apply { writeText("Test content for S3 upload") }
+    }
+    private var readServer: HttpServer? = null
     private lateinit var s3Client: S3Client
     private lateinit var config: S3ClientConfig
     private lateinit var mockOperationsListener: OperationsListener
 
     @BeforeEach
     fun setUp() = runTest {
-        testFile = File(tempDir, "test.txt").apply {
-            writeText("Test content for S3 upload")
-        }
-
         config = S3ClientConfig(
             region = "us-east-1",
             endpointUrl = URI("https://example.com/test-bucket").toURL(),
@@ -51,6 +56,11 @@ class S3ClientImplTest {
         val mockAwsS3Client = mock<AWS_S3Client>()
         whenever(mockAwsS3Client.putObject(any())).thenReturn(PutObjectResponse {})
         s3Client = S3ClientImpl(config.endpointUrl, mockAwsS3Client, mockOperationsListener)
+    }
+
+    @AfterEach
+    fun stopReadServer() {
+        readServer?.stop(0)
     }
 
     @Test
@@ -164,6 +174,132 @@ class S3ClientImplTest {
         assertThat(result).isInstanceOf(Result.Success::class.java)
         val success = result as Result.Success
         assertThat(success.value.toString()).isEqualTo("${config.endpointUrl}/$key")
+    }
+
+    @Test
+    fun `listObject - returns relative keys from all pages when using a prefix client`() = runTest {
+        val requests = mutableListOf<String>()
+        val bytes = byteArrayOf(0, 127, -1, 10)
+        val client = startReadServer { exchange ->
+            val query = exchange.requestURI.rawQuery
+            if (query != null && "list-type=2" in query) {
+                val decoded = URLDecoder.decode(query, "UTF-8")
+                requests.add(decoded)
+                val last = "continuation-token=token/2" in decoded
+                val key = if (last) "b" else "a file"
+                val token = if (last) "" else "<NextContinuationToken>token/2</NextContinuationToken>"
+                val xml = "<ListBucketResult><IsTruncated>${!last}</IsTruncated>$token" +
+                    "<Contents><Key>prod/job/$key</Key></Contents></ListBucketResult>"
+                exchange.reply(200, xml.toByteArray())
+            } else {
+                requests.add(exchange.requestURI.path)
+                exchange.reply(200, bytes)
+            }
+        }
+
+        val scoped = S3PrefixClient(client, "prod")
+        val keys = scoped.listObjects("job/").getOrThrow()
+        assertThat(keys).containsExactly("job/a file", "job/b").inOrder()
+        val target = tempDir.resolve("download").apply { writeText("old") }
+        scoped.getObject(keys.first(), target).getOrThrow()
+        assertThat(target.readBytes()).isEqualTo(bytes)
+        assertThat(requests).hasSize(3)
+        assertThat(requests[0]).contains("prefix=prod/job/")
+        assertThat(requests[1]).contains("prefix=prod/job/")
+        assertThat(requests[2]).isEqualTo("/bucket/prod/job/a file")
+        verify(mockOperationsListener).onOperationSuccess(eq("list"), any())
+        verify(mockOperationsListener).onOperationSuccess(eq("get"), any())
+    }
+
+    @Test
+    fun `listObject - returns an empty list when no keys match the prefix`() = runTest {
+        val client = startReadServer { it.reply(200, "<ListBucketResult/>".toByteArray()) }
+        assertThat(client.listObjects("absent/").getOrThrow()).isEmpty()
+    }
+
+    @Test
+    fun `getObject - replaces the destination with an empty file when Content-Length is zero`() = runTest {
+        val client = startReadServer { exchange ->
+            exchange.use {
+                it.responseHeaders.set("Content-Length", "0")
+                it.sendResponseHeaders(200, -1)
+            }
+        }
+        val target = tempDir.resolve("empty").apply { writeText("old") }
+        client.getObject("empty", target).getOrThrow()
+        assertThat(target.readBytes()).isEmpty()
+    }
+
+    @Test
+    fun `getObject - replaces the destination with an empty file when the chunked response is empty`() = runTest {
+        val client = startReadServer { it.reply(200, byteArrayOf()) }
+        val target = tempDir.resolve("empty").apply { writeText("old") }
+        client.getObject("empty", target).getOrThrow()
+        assertThat(target.readBytes()).isEmpty()
+    }
+
+    @Test
+    fun `listObject - returns Failure when a truncated page has no continuation token`() = runTest {
+        val client = startReadServer {
+            it.reply(200, "<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>".toByteArray())
+        }
+        assertThat(client.listObjects("job/")).isInstanceOf(Result.Failure::class.java)
+    }
+
+    @Test
+    fun `listObject - returns Failure when a later page cannot be fetched`() = runTest {
+        val client = startReadServer { exchange ->
+            if ("continuation-token" in exchange.requestURI.rawQuery) {
+                exchange.reply(403, "<Error><Code>AccessDenied</Code></Error>".toByteArray())
+            } else {
+                exchange.reply(
+                    200, ("<ListBucketResult><IsTruncated>true</IsTruncated>" +
+                        "<Contents><Key>first</Key></Contents><NextContinuationToken>2</NextContinuationToken>" +
+                        "</ListBucketResult>").toByteArray()
+                )
+            }
+        }
+        assertThat(client.listObjects("")).isInstanceOf(Result.Failure::class.java)
+        verify(mockOperationsListener).onOperationFailure(any(), eq("list"), any())
+    }
+
+    @Test
+    fun `getObject - preserves the destination and removes the temporary file when the download is interrupted`() =
+        runTest {
+            val client = startReadServer { exchange ->
+                exchange.use {
+                    it.sendResponseHeaders(200, 100)
+                    it.responseBody.write(1)
+                }
+            }
+            val target = tempDir.resolve("download").apply { writeText("original") }
+            assertThat(client.getObject("incomplete", target)).isInstanceOf(Result.Failure::class.java)
+            assertThat(target.readText()).isEqualTo("original")
+            assertThat(tempDir.listFiles()!!.toList()).containsExactly(target)
+            verify(mockOperationsListener).onOperationFailure(any(), eq("get"), any())
+        }
+
+    private fun startReadServer(handler: HttpHandler): S3Client {
+        val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        readServer = server
+        server.createContext("/", handler)
+        server.start()
+        return S3Client.create(
+            S3ClientConfig(
+                endpointUrl = URI("http://127.0.0.1:${server.address.port}/bucket").toURL(),
+                accessKeyId = "test",
+                secretAccessKey = "test",
+                httpClientConfig = S3ClientConfig.HttpClientConfig(),
+            ),
+            mockOperationsListener,
+        )
+    }
+
+    private fun HttpExchange.reply(code: Int, body: ByteArray) {
+        use {
+            sendResponseHeaders(code, body.size.toLong())
+            responseBody.write(body)
+        }
     }
 
     private fun Result<URL>.printToConsole() {

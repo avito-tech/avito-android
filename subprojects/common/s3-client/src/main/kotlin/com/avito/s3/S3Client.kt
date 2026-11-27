@@ -19,6 +19,12 @@ public interface S3Client {
         objekt: File,
     ): Result<URL>
 
+    /** Streams the object into [destination], replacing it only after the download succeeds. */
+    public suspend fun getObject(key: String, destination: File): Result<Unit>
+
+    /** Lists all matching keys across pages. Returned keys can be passed to [getObject] on this client. */
+    public suspend fun listObjects(prefix: String): Result<List<String>>
+
     public companion object {
         public fun create(config: S3ClientConfig, operationsListener: OperationsListener? = null): S3Client {
             val awsS3Client = AWS_S3Client {

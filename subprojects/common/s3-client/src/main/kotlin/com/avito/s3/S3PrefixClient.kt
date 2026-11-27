@@ -11,4 +11,12 @@ public class S3PrefixClient(
     override suspend fun putObject(key: String, objekt: File): Result<URL> {
         return delegate.putObject("$objectsPrefix/$key", objekt)
     }
+
+    override suspend fun getObject(key: String, destination: File): Result<Unit> =
+        delegate.getObject("$objectsPrefix/$key", destination)
+
+    override suspend fun listObjects(prefix: String): Result<List<String>> =
+        delegate.listObjects("$objectsPrefix/$prefix").map { keys ->
+            keys.map { it.removePrefix("$objectsPrefix/") }
+        }
 }
