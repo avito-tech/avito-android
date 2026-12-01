@@ -72,7 +72,7 @@ public class JUnitReportGenerator(
 
             is JunitReportTestCase.Error -> {
                 appendLine("<error>")
-                appendLine(test.error)
+                appendEscapedLine(test.error)
                 appendLine(testSuiteConfig.getTestReportLink(test.name))
                 appendLine("</error>")
             }
