@@ -36,8 +36,8 @@ internal class SendTeamcityBuildMetricsAction(
         val until = Instant.now(clock).truncatedTo(ChronoUnit.SECONDS)
         val pendingSlaCounters = mutableListOf<Pair<TeamcityMetricsSource, TeamcitySlaSpeedCounters>>()
         metricsSources.forEach { metricsSource ->
-            val graphiteSender = senderFor(metricsSource.metricsPrefix)
-            val slaCounters = metricsSource.sla?.let { TeamcitySlaSpeedCounters(it.thresholdMinutes) }
+            val buildMetricsSender = metricsSource.metricsPrefix?.let(::senderFor)
+            val slaCounters = metricsSource.sla?.let { TeamcitySlaSpeedCounters(it) }
             var buildCount = 0
             teamcityBuildsProvider.provide(
                 metricsSource = metricsSource,
@@ -46,26 +46,36 @@ internal class SendTeamcityBuildMetricsAction(
             ).forEach { build: Build ->
                 buildCount++
                 slaCounters?.count(build)
-                graphiteSender.send(
-                    TeamcityBuildQueueMetric(build).asGraphite()
-                )
-                graphiteSender.send(
-                    TeamcityBuildDurationMetric(build).asGraphite()
-                )
-                clickstreamTracker.trackEvent(
-                    TeamcityBuildOverallDurationMetric(
-                        build.saturateWith(bitbucketInfoSaturator)
-                    ).asClickstreamEvent()
-                )
-                log(build)
+                if (buildMetricsSender != null) {
+                    sendBuildMetrics(buildMetricsSender, build)
+                }
             }
             println("Found $buildCount builds for ${metricsSource.configurationId}")
             if (slaCounters != null) {
+                println(
+                    "Prepared SLA speed counters for ${metricsSource.configurationId}: " +
+                        "since=$since until=$until total=${slaCounters.total} bad=${slaCounters.bad}"
+                )
                 pendingSlaCounters += metricsSource to slaCounters
             }
         }
         previousMetricsSendingTimeProvider.saveSendingTime(until)
         pendingSlaCounters.forEach { (metricsSource, counters) -> sendSlaCounters(metricsSource, counters) }
+    }
+
+    private fun sendBuildMetrics(graphiteSender: GraphiteSender, build: Build) {
+        graphiteSender.send(
+            TeamcityBuildQueueMetric(build).asGraphite()
+        )
+        graphiteSender.send(
+            TeamcityBuildDurationMetric(build).asGraphite()
+        )
+        clickstreamTracker.trackEvent(
+            TeamcityBuildOverallDurationMetric(
+                build.saturateWith(bitbucketInfoSaturator)
+            ).asClickstreamEvent()
+        )
+        log(build)
     }
 
     /**
@@ -77,7 +87,9 @@ internal class SendTeamcityBuildMetricsAction(
     private fun sendSlaCounters(metricsSource: TeamcityMetricsSource, counters: TeamcitySlaSpeedCounters) {
         val sla = requireNotNull(metricsSource.sla)
         val sender = senderFor(sla.metricsPrefix)
-        counters.asGraphite(now = Instant.now(clock)).forEach(sender::send)
+        val timestamp = Instant.now(clock)
+        println("Sending SLA speed counters for ${metricsSource.configurationId}: timestamp=$timestamp")
+        counters.asGraphite(now = timestamp).forEach(sender::send)
         println(
             "Sent SLA speed counters for ${metricsSource.configurationId} to ${sla.metricsPrefix}: " +
                 "total=${counters.total}, bad=${counters.bad} (threshold ${sla.thresholdMinutes} min)"

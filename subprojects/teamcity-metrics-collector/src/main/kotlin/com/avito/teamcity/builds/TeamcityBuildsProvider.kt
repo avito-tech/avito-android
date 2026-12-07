@@ -31,8 +31,9 @@ internal interface TeamcityBuildsProvider {
     ) : TeamcityBuildsProvider {
 
         private val logger: Logger = loggerFactory.create("TeamcityBuildsProvider")
+
         private val buildPrefetchFields: Array<BuildField> =
-            (BuildField.defaultFields + BuildField.RESULTING_PARAMETERS).toTypedArray()
+            (BuildField.defaultFields + BuildField.RESULTING_PARAMETERS + BuildField.STATUS_TEXT).toTypedArray()
 
         override fun provide(
             metricsSource: TeamcityMetricsSource,
@@ -44,7 +45,8 @@ internal interface TeamcityBuildsProvider {
             return getBuilds(
                 metricsSource.configurationId,
                 since.minus(metricsSource.fetchIntervalInHours, ChronoUnit.HOURS),
-                until
+                until,
+                includeFailedToStart = metricsSource.includeFailedToStart,
             ).filter { build ->
                 val finishTime = requireNotNull(build.finishDateTime) {
                     "Can't be null. Because we don't fetch running builds"
@@ -58,7 +60,9 @@ internal interface TeamcityBuildsProvider {
             metricsSourceConfigurationId: String,
             since: Instant,
             until: Instant,
+            includeFailedToStart: Boolean,
         ) = api.getBuilds(metricsSourceConfigurationId) {
+            if (includeFailedToStart) includeFailedToStart()
             withAllBranches()
                 .includeFailed()
                 .includeCanceled()

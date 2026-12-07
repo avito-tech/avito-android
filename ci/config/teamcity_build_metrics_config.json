@@ -18,6 +18,16 @@
             "configurationId": "MobileApps_Beduin_BeduinV2dsl_PrCheck",
             "fetchIntervalInHours": "3",
             "metricsPrefix": "beduin.v2.scenarios.statistic"
+        },
+        {
+            "configurationId": "BuildID_65EAAF9C_439A_44FD_A648_E6D8576C73A3",
+            "fetchIntervalInHours": "6",
+            "includeFailedToStart": true,
+            "sla": {
+                "thresholdMinutes": 90,
+                "metricsPrefix": "apps.mobile.statistic.sla.ios.speed",
+                "excludeBranchPrefixes": ["MBS-"]
+            }
         }
     ]
 }

@@ -41,21 +41,22 @@ internal class StubBuild(
     override val isFailedToStart: Boolean = false,
     override val canceledInfo: BuildCanceledInfo? = null,
     private val duration: Duration = Duration.ofMinutes(10),
+    private val branchName: String? = "main",
+    override val statusText: String? = null,
+    override val composite: Boolean? = false,
 ) : Build {
     override val id: BuildId get() = BuildId("1")
     override val buildConfigurationId: BuildConfigurationId get() = BuildConfigurationId("TestBuild")
     override val buildNumber: String get() = "1"
     override val branch: Branch get() = object : Branch {
-        override val name: String? get() = "main"
-        override val isDefault: Boolean get() = true
+        override val name: String? get() = branchName
+        override val isDefault: Boolean get() = branchName == "main"
     }
     override val state: BuildState get() = BuildState.FINISHED
     override val personal: Boolean get() = false
     override val name: String get() = "test"
     override val projectName: String get() = "TestProject"
     override val comment: BuildCommentInfo? get() = null
-    override val composite: Boolean? get() = false
-    override val statusText: String? get() = null
     override val parameters: List<Parameter> get() = emptyList()
     override val tags: List<String> get() = emptyList()
     override val revisions: List<Revision> get() = emptyList()
