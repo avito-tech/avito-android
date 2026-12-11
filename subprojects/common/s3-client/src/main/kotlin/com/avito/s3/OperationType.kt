@@ -5,5 +5,6 @@ internal enum class OperationType(
 ) {
     PUT_OBJECT("put"),
     GET_OBJECT("get"),
+    DELETE_OBJECT("delete"),
     LIST_OBJECTS("list"),
 }

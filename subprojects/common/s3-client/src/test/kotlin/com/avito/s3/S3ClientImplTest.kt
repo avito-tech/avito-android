@@ -1,6 +1,7 @@
 package com.avito.s3
 
 import aws.sdk.kotlin.services.s3.model.PutObjectResponse
+import aws.sdk.kotlin.services.s3.model.S3Exception
 import com.avito.android.Result
 import com.avito.s3.listener.OperationsListener
 import com.google.common.truth.Truth.assertThat
@@ -34,7 +35,7 @@ class S3ClientImplTest {
     private val testFile: File by lazy {
         tempDir.resolve("test.txt").apply { writeText("Test content for S3 upload") }
     }
-    private var readServer: HttpServer? = null
+    private var httpServer: HttpServer? = null
     private lateinit var s3Client: S3Client
     private lateinit var config: S3ClientConfig
     private lateinit var mockOperationsListener: OperationsListener
@@ -59,8 +60,8 @@ class S3ClientImplTest {
     }
 
     @AfterEach
-    fun stopReadServer() {
-        readServer?.stop(0)
+    fun stopServer() {
+        httpServer?.stop(0)
     }
 
     @Test
@@ -177,10 +178,36 @@ class S3ClientImplTest {
     }
 
     @Test
+    fun `deleteObject - deletes the exact key and reports success`() = runTest {
+        val requests = mutableListOf<String>()
+        val client = startServer { exchange ->
+            requests.add("${exchange.requestMethod} ${exchange.requestURI.path}")
+            exchange.use { it.sendResponseHeaders(204, -1) }
+        }
+
+        client.deleteObject("job/nested/a + %2F.apk").getOrThrow()
+
+        assertThat(requests).containsExactly("DELETE /bucket/job/nested/a + %2F.apk")
+        verify(mockOperationsListener).onOperationSuccess(eq("delete"), any())
+    }
+
+    @Test
+    fun `deleteObject - reports storage errors to the caller and listener`() = runTest {
+        val client = startServer { it.reply(403, "<Error><Code>AccessDenied</Code></Error>".toByteArray()) }
+
+        val result = client.deleteObject("job/denied")
+
+        assertThat(result).isInstanceOf(Result.Failure::class.java)
+        val failure = (result as Result.Failure).throwable as S3Exception
+        assertThat(failure.sdkErrorMetadata.errorCode).isEqualTo("AccessDenied")
+        verify(mockOperationsListener).onOperationFailure(eq(failure), eq("delete"), any())
+    }
+
+    @Test
     fun `listObject - returns relative keys from all pages when using a prefix client`() = runTest {
         val requests = mutableListOf<String>()
         val bytes = byteArrayOf(0, 127, -1, 10)
-        val client = startReadServer { exchange ->
+        val client = startServer { exchange ->
             val query = exchange.requestURI.rawQuery
             if (query != null && "list-type=2" in query) {
                 val decoded = URLDecoder.decode(query, "UTF-8")
@@ -191,6 +218,9 @@ class S3ClientImplTest {
                 val xml = "<ListBucketResult><IsTruncated>${!last}</IsTruncated>$token" +
                     "<Contents><Key>prod/job/$key</Key></Contents></ListBucketResult>"
                 exchange.reply(200, xml.toByteArray())
+            } else if (exchange.requestMethod == "DELETE") {
+                requests.add("DELETE ${exchange.requestURI.path}")
+                exchange.use { it.sendResponseHeaders(204, -1) }
             } else {
                 requests.add(exchange.requestURI.path)
                 exchange.reply(200, bytes)
@@ -203,23 +233,25 @@ class S3ClientImplTest {
         val target = tempDir.resolve("download").apply { writeText("old") }
         scoped.getObject(keys.first(), target).getOrThrow()
         assertThat(target.readBytes()).isEqualTo(bytes)
-        assertThat(requests).hasSize(3)
+        scoped.deleteObject(keys.first()).getOrThrow()
+        assertThat(requests).hasSize(4)
         assertThat(requests[0]).contains("prefix=prod/job/")
         assertThat(requests[1]).contains("prefix=prod/job/")
         assertThat(requests[2]).isEqualTo("/bucket/prod/job/a file")
+        assertThat(requests[3]).isEqualTo("DELETE /bucket/prod/job/a file")
         verify(mockOperationsListener).onOperationSuccess(eq("list"), any())
         verify(mockOperationsListener).onOperationSuccess(eq("get"), any())
     }
 
     @Test
     fun `listObject - returns an empty list when no keys match the prefix`() = runTest {
-        val client = startReadServer { it.reply(200, "<ListBucketResult/>".toByteArray()) }
+        val client = startServer { it.reply(200, "<ListBucketResult/>".toByteArray()) }
         assertThat(client.listObjects("absent/").getOrThrow()).isEmpty()
     }
 
     @Test
     fun `getObject - replaces the destination with an empty file when Content-Length is zero`() = runTest {
-        val client = startReadServer { exchange ->
+        val client = startServer { exchange ->
             exchange.use {
                 it.responseHeaders.set("Content-Length", "0")
                 it.sendResponseHeaders(200, -1)
@@ -232,7 +264,7 @@ class S3ClientImplTest {
 
     @Test
     fun `getObject - replaces the destination with an empty file when the chunked response is empty`() = runTest {
-        val client = startReadServer { it.reply(200, byteArrayOf()) }
+        val client = startServer { it.reply(200, byteArrayOf()) }
         val target = tempDir.resolve("empty").apply { writeText("old") }
         client.getObject("empty", target).getOrThrow()
         assertThat(target.readBytes()).isEmpty()
@@ -240,7 +272,7 @@ class S3ClientImplTest {
 
     @Test
     fun `listObject - returns Failure when a truncated page has no continuation token`() = runTest {
-        val client = startReadServer {
+        val client = startServer {
             it.reply(200, "<ListBucketResult><IsTruncated>true</IsTruncated></ListBucketResult>".toByteArray())
         }
         assertThat(client.listObjects("job/")).isInstanceOf(Result.Failure::class.java)
@@ -248,7 +280,7 @@ class S3ClientImplTest {
 
     @Test
     fun `listObject - returns Failure when a later page cannot be fetched`() = runTest {
-        val client = startReadServer { exchange ->
+        val client = startServer { exchange ->
             if ("continuation-token" in exchange.requestURI.rawQuery) {
                 exchange.reply(403, "<Error><Code>AccessDenied</Code></Error>".toByteArray())
             } else {
@@ -266,7 +298,7 @@ class S3ClientImplTest {
     @Test
     fun `getObject - preserves the destination and removes the temporary file when the download is interrupted`() =
         runTest {
-            val client = startReadServer { exchange ->
+            val client = startServer { exchange ->
                 exchange.use {
                     it.sendResponseHeaders(200, 100)
                     it.responseBody.write(1)
@@ -279,9 +311,9 @@ class S3ClientImplTest {
             verify(mockOperationsListener).onOperationFailure(any(), eq("get"), any())
         }
 
-    private fun startReadServer(handler: HttpHandler): S3Client {
+    private fun startServer(handler: HttpHandler): S3Client {
         val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
-        readServer = server
+        httpServer = server
         server.createContext("/", handler)
         server.start()
         return S3Client.create(

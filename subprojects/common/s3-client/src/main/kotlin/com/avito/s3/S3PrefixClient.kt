@@ -15,6 +15,9 @@ public class S3PrefixClient(
     override suspend fun getObject(key: String, destination: File): Result<Unit> =
         delegate.getObject("$objectsPrefix/$key", destination)
 
+    override suspend fun deleteObject(key: String): Result<Unit> =
+        delegate.deleteObject("$objectsPrefix/$key")
+
     override suspend fun listObjects(prefix: String): Result<List<String>> =
         delegate.listObjects("$objectsPrefix/$prefix").map { keys ->
             keys.map { it.removePrefix("$objectsPrefix/") }

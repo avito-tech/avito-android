@@ -22,7 +22,10 @@ public interface S3Client {
     /** Streams the object into [destination], replacing it only after the download succeeds. */
     public suspend fun getObject(key: String, destination: File): Result<Unit>
 
-    /** Lists all matching keys across pages. Returned keys can be passed to [getObject] on this client. */
+    /** Deletes the object at [key]. */
+    public suspend fun deleteObject(key: String): Result<Unit>
+
+    /** Lists all matching keys across pages. Returned keys can be passed to [getObject] or [deleteObject] on this client. */
     public suspend fun listObjects(prefix: String): Result<List<String>>
 
     public companion object {

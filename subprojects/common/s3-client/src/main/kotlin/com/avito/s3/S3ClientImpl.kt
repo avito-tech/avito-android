@@ -1,5 +1,6 @@
 package com.avito.s3
 
+import aws.sdk.kotlin.services.s3.model.DeleteObjectRequest
 import aws.sdk.kotlin.services.s3.model.GetObjectRequest
 import aws.sdk.kotlin.services.s3.model.PutObjectRequest
 import aws.sdk.kotlin.services.s3.paginators.listObjectsV2Paginated
@@ -65,6 +66,11 @@ internal class S3ClientImpl(
             } finally {
                 Files.deleteIfExists(temp)
             }
+        }
+
+    override suspend fun deleteObject(key: String): Result<Unit> =
+        executeS3Operation(OperationType.DELETE_OBJECT) {
+            awsS3client.deleteObject(DeleteObjectRequest { this.key = key })
         }
 
     override suspend fun listObjects(prefix: String): Result<List<String>> =
