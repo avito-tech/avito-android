@@ -1,5 +1,6 @@
 package com.avito.android.test.espresso.action.recycler
 
+import android.os.SystemClock
 import android.view.View
 import androidx.recyclerview.widget.RecyclerView
 import androidx.test.espresso.PerformException
@@ -7,11 +8,14 @@ import androidx.test.espresso.UiController
 import androidx.test.espresso.ViewAction
 import androidx.test.espresso.matcher.ViewMatchers
 import androidx.test.espresso.util.HumanReadables
+import com.avito.android.test.UITestConfig
 import com.avito.android.test.espresso.action.scroll.collapseAllAppBarsInParent
 import com.avito.android.test.espresso.action.scroll.scrollToScrollableParentCenterPosition
 import org.hamcrest.Matcher
 import org.hamcrest.Matchers
 import org.hamcrest.TypeSafeMatcher
+
+private const val LAYOUT_POLL_MS = 16L
 
 private class ScrollToPositionViewAction(private val position: Int) : ViewAction {
 
@@ -48,6 +52,11 @@ internal class SmoothScrollToPositionViewAction(private val position: Int) : Vie
 }
 
 public fun scrollToPosition(position: Int): ViewAction = ScrollToPositionViewAction(position)
+
+public fun RecyclerView.scrollToPositionAndAwaitLayout(position: Int, uiController: UiController) {
+    scrollToPosition(position)
+    awaitPendingLayout(uiController, position)
+}
 
 private class ScrollToElementInsideRecyclerViewItem(
     private val position: Int,
@@ -148,10 +157,7 @@ private fun RecyclerView.scrollItemAtPositionToCenter(
         // so we're just trying to collapse it. This action is optional
     }
 
-    if (!viewForItemAtPositionExists(position)) {
-        scrollToPosition(position)
-        uiController.loopMainThreadUntilIdle()
-    }
+    ensurePositionReady(uiController, position)
 
     try {
         layoutManager?.findViewByPosition(position)
@@ -177,10 +183,7 @@ private fun RecyclerView.scrollToViewInsideItemAtPositionToCenter(
         // so we're just trying to collapse it. This action is optional
     }
 
-    if (!viewForItemAtPositionExists(position)) {
-        scrollToPosition(position)
-        uiController.loopMainThreadUntilIdle()
-    }
+    ensurePositionReady(uiController, position)
 
     try {
         layoutManager
@@ -195,5 +198,29 @@ private fun RecyclerView.scrollToViewInsideItemAtPositionToCenter(
     uiController.loopMainThreadUntilIdle()
 }
 
-private fun RecyclerView.viewForItemAtPositionExists(position: Int): Boolean =
-    findViewHolderForAdapterPosition(position) != null
+private fun RecyclerView.ensurePositionReady(uiController: UiController, position: Int) {
+    if (findViewHolderForAdapterPosition(position) == null) {
+        scrollToPositionAndAwaitLayout(position, uiController)
+    }
+}
+
+internal fun RecyclerView.awaitPendingLayout(uiController: UiController, position: Int) {
+    uiController.loopMainThreadUntilIdle()
+    val deadline = SystemClock.uptimeMillis() + UITestConfig.waiterTimeoutMs
+    while (isLayoutRequested && !isRowReady(position)) {
+        val remaining = deadline - SystemClock.uptimeMillis()
+        if (!isAttachedToWindow || remaining <= 0) {
+            throw AssertionError(
+                "RecyclerView layout incomplete at position=$position, count=${adapter?.itemCount}, " +
+                    "layoutRequested=$isLayoutRequested, attached=$isAttachedToWindow, " +
+                    "rowAttached=${findViewHolderForAdapterPosition(position)?.itemView?.isAttachedToWindow}"
+            )
+        }
+        uiController.loopMainThreadForAtLeast(minOf(remaining, LAYOUT_POLL_MS))
+    }
+}
+
+private fun RecyclerView.isRowReady(position: Int): Boolean {
+    if (position !in 0 until (adapter?.itemCount ?: 0)) return true
+    return findViewHolderForAdapterPosition(position)?.itemView?.isAttachedToWindow == true
+}

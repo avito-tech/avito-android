@@ -70,15 +70,6 @@ public object Device {
         UiDevice.getInstance(InstrumentationRegistry.getInstrumentation()).pressHome()
     }
 
-    /**
-     * Waits for app's main thread to be idle
-     * Used only in screenshot tests as a temp hack. Don't use it in component or functional tests
-     * todo consider remove
-     */
-    public fun waitForIdle() {
-        onView(ViewMatchers.isRoot()).perform(OrientationChangeAction.toggle())
-    }
-
     public fun getLauncherIntentForAppUnderTest(appContext: Context): Intent {
         val launchIntent = requireNotNull(appContext.packageManager.getLaunchIntentForPackage(appContext.packageName))
         return launchIntent.addFlags(Intent.FLAG_ACTIVITY_CLEAR_TASK) // Clear out any previous instances

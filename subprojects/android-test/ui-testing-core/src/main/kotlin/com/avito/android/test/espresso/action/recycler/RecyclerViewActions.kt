@@ -96,7 +96,7 @@ private class ActionOnItemAtPositionViewAction<VH : RecyclerView.ViewHolder>(
 
     override fun perform(uiController: UiController, view: View) {
         val recyclerView = view as RecyclerView
-        uiController.loopMainThreadUntilIdle()
+        recyclerView.awaitPendingLayout(uiController, position)
 
         @Suppress("UNCHECKED_CAST")
         val viewHolderForPosition = recyclerView.findViewHolderForAdapterPosition(position) as VH?
@@ -207,6 +207,9 @@ internal class ViewActionOnItemAtPosition<VH : RecyclerView.ViewHolder>(
 
     override fun perform(uiController: UiController, view: View) {
         val recyclerView = view as RecyclerView
+        if (recyclerView.isLayoutRequested) {
+            recyclerView.awaitPendingLayout(uiController, position)
+        }
 
         @Suppress("UNCHECKED_CAST")
         val viewHolderForPosition: RecyclerView.ViewHolder? =
